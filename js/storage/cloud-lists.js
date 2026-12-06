@@ -2,6 +2,14 @@ const URL = "https://gnayyrrvlpgkdfifauuw.supabase.co";
 const KEY = "sb_publishable_uXo-gjO6Kg46xS1n6goJqg_4prRY5KX";
 const SESSION_KEY = "cine-scope-supabase-session-v1";
 const PENDING_KEY = "cine-scope-supabase-pending-v1";
+// Refresh a few minutes before the access token expires, so a slow network
+// never leaves a request holding an expired token.
+const REFRESH_MARGIN_MS = 5 * 60_000;
+const REFRESH_LOCK = "cine-scope-supabase-refresh";
+
+const authListeners = new Set();
+let refreshFailed = false;
+let refreshing = null;
 
 function readSession() {
   try {
@@ -13,8 +21,48 @@ function readSession() {
 }
 
 function storeSession(session) {
-  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  else localStorage.removeItem(SESSION_KEY);
+  if (session) {
+    if (!session.expires_at && session.expires_in) session.expires_at = Math.floor(Date.now() / 1000) + session.expires_in;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } else {
+    localStorage.removeItem(SESSION_KEY);
+  }
+  refreshFailed = false;
+  notifyAuth();
+}
+
+function setRefreshFailed(value) {
+  if (refreshFailed === value) return;
+  refreshFailed = value;
+  notifyAuth();
+}
+
+// "connected": valid session; "offline": session kept but the server could not be
+// reached; "signed-out": no session on this device.
+export function authStatus() {
+  if (!readSession()) return "signed-out";
+  return refreshFailed ? "offline" : "connected";
+}
+
+export function onAuthChange(listener) {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+function notifyAuth() {
+  const status = authStatus();
+  const user = currentUser();
+  authListeners.forEach((listener) => listener(status, user));
+}
+
+// Another tab signed in, refreshed the token or signed out.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === SESSION_KEY || event.key === null) {
+      refreshFailed = false;
+      notifyAuth();
+    }
+  });
 }
 
 export async function api(path, { method = "GET", body, token, prefer } = {}) {
@@ -28,25 +76,68 @@ export async function api(path, { method = "GET", body, token, prefer } = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) throw Error(data?.msg || data?.message || data?.error_description || `Erreur Supabase (${response.status}).`);
+  if (!response.ok) {
+    const error = Error(data?.msg || data?.message || data?.error_description || `Erreur Supabase (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
-export async function validSession() {
-  let session = readSession();
+function expiresSoon(session) {
+  return !session.expires_at || session.expires_at * 1000 < Date.now() + REFRESH_MARGIN_MS;
+}
+
+// Only a refusal from the auth server (revoked or unknown refresh token) ends the
+// session. Network errors, timeouts and server errors keep it for the next attempt.
+function isRejection(error) {
+  return error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+}
+
+async function refreshSession() {
+  // Re-read inside the lock: another tab may have refreshed the token meanwhile.
+  const session = readSession();
   if (!session) return null;
-  const expiresSoon = !session.expires_at || session.expires_at * 1000 < Date.now() + 60_000;
-  if (!expiresSoon) return session;
+  if (!expiresSoon(session)) {
+    setRefreshFailed(false);
+    return session;
+  }
   try {
-    session = await api("/auth/v1/token?grant_type=refresh_token", {
+    const fresh = await api("/auth/v1/token?grant_type=refresh_token", {
       method: "POST", body: { refresh_token: session.refresh_token },
     });
-    storeSession(session);
-    return session;
-  } catch {
-    storeSession(null);
-    return null;
+    storeSession(fresh);
+    return readSession();
+  } catch (error) {
+    const latest = readSession();
+    if (latest && latest.refresh_token !== session.refresh_token) return latest;
+    if (isRejection(error)) {
+      storeSession(null);
+      return null;
+    }
+    setRefreshFailed(true);
+    // The access token may still be valid for a few minutes.
+    return session.expires_at * 1000 > Date.now() + 10_000 ? session : null;
   }
+}
+
+// One refresh at a time, across every module of this tab and every open tab:
+// Supabase rotates refresh tokens, and reusing an old one revokes the session.
+export async function validSession() {
+  const session = readSession();
+  if (!session) return null;
+  if (!expiresSoon(session)) return session;
+  if (!refreshing) {
+    const run = () => refreshSession();
+    refreshing = (navigator.locks?.request ? navigator.locks.request(REFRESH_LOCK, run) : run())
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+// Ask the browser not to evict localStorage, which holds the session.
+export function persistStorage() {
+  navigator.storage?.persist?.().catch(() => {});
 }
 
 export async function signUp(email, password) {
@@ -66,7 +157,8 @@ export async function signIn(email, password) {
 export async function signOut() {
   const session = readSession();
   storeSession(null);
-  if (session) await api("/auth/v1/logout", { method: "POST", token: session.access_token }).catch(() => {});
+  // scope=local: signing out here must not revoke the sessions of the other devices.
+  if (session) await api("/auth/v1/logout?scope=local", { method: "POST", token: session.access_token }).catch(() => {});
 }
 
 export async function resetPassword(email) {

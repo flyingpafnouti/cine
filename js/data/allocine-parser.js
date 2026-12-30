@@ -1,3 +1,4 @@
+const CLOSES_STRING = /\s*(?:,|$)/y;
 // Small data-only lexer; never interprets expressions.
 export function parseList(value) {
   if (Array.isArray(value))
@@ -32,8 +33,11 @@ export function parseList(value) {
       if (c === "\\" && i + 1 < s.length) {
         const n = s[++i];
         token += { n: "\n", r: "\r", t: "\t" }[n] ?? n;
-      } else if (c === quote && /^\s*(,|$)/.test(s.slice(i + 1))) quote = null;
-      else token += c;
+      } else if (c === quote) {
+        CLOSES_STRING.lastIndex = i + 1;
+        if (CLOSES_STRING.test(s)) quote = null;
+        else token += c;
+      } else token += c;
     } else if ((c === "'" || c === '"') && !token.trim()) quote = c;
     else if (c === ",") push();
     else token += c;

@@ -1,4 +1,4 @@
-import { mean, median } from "../utils/values.js?v=pwa-2";
+import { mean, median } from "../utils/values.js?v=pwa-3";
 const top = (movies, fn) => {
   const counts = new Map();
   for (const m of movies)
@@ -7,10 +7,11 @@ const top = (movies, fn) => {
 };
 export function statistics(movies) {
   const vals = (k) => movies.map((m) => m[k]).filter((v) => v !== null);
+  const ratings = vals("audienceRating");
   return {
     count: movies.length,
-    rating: mean(vals("audienceRating")),
-    medianRating: median(vals("audienceRating")),
+    rating: mean(ratings),
+    medianRating: median(ratings),
     votes: mean(vals("audienceRatingCount")),
     year: median(vals("year")),
     genres: top(movies, (m) => m.genres),

@@ -1,7 +1,46 @@
-import { el, $, fmt } from "./dom.js?v=pwa-2";
+import { el, $, fmt } from "./dom.js?v=pwa-3";
 
 const MAX_MARKERS = 14667;
 const COORD_PRECISION = 2;
+
+const UNPKG = "https://unpkg.com/";
+let leaflet = null;
+
+function loadAsset(tag, attributes) {
+  return new Promise((resolve, reject) => {
+    const node = Object.assign(document.createElement(tag), attributes);
+    node.onload = resolve;
+    node.onerror = () => {
+      node.remove();
+      reject(Error("La carte nécessite une connexion internet."));
+    };
+    document.head.append(node);
+  });
+}
+const loadStyle = (path, attributes) =>
+  loadAsset("link", { rel: "stylesheet", ...attributes, href: UNPKG + path });
+const loadScript = (path, attributes) =>
+  loadAsset("script", { ...attributes, src: UNPKG + path });
+
+// Loaded when the map is first opened, so that it never delays the film list.
+export function loadLeaflet() {
+  leaflet ??= Promise.all([
+    loadStyle("leaflet@1.9.4/dist/leaflet.css", {
+      integrity: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=",
+      crossOrigin: "",
+    }),
+    loadStyle("leaflet.markercluster@1.5.3/dist/MarkerCluster.css"),
+    loadStyle("leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"),
+    loadScript("leaflet@1.9.4/dist/leaflet.js", {
+      integrity: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=",
+      crossOrigin: "",
+    }).then(() => loadScript("leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js")),
+  ]).catch((error) => {
+    leaflet = null; // Retried at the next opening.
+    throw error;
+  });
+  return leaflet;
+}
 
 let map = null;
 let markersLayer = null;

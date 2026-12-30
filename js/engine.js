@@ -1,18 +1,22 @@
-import { mergeMovies } from "./data/merge.js?v=pwa-2";
-import { normalize, detectMapping } from "./data/normalizer.js?v=pwa-2";
-import { parseSource } from "./data/loader.js?v=pwa-2";
-import { context, score } from "./scoring/scoring.js?v=pwa-2";
-import { matches, sortMovies } from "./filters/filters.js?v=pwa-2";
-import { statistics } from "./analysis/statistics.js?v=pwa-2";
-import { pivot } from "./analysis/pivot.js?v=pwa-2";
-import { trackingStatistics } from "./analysis/tracking.js?v=pwa-2";
-import { fold } from "./utils/values.js?v=pwa-2";
+import { mergeMovies } from "./data/merge.js?v=pwa-3";
+import { normalize, detectMapping } from "./data/normalizer.js?v=pwa-3";
+import { parseSource } from "./data/loader.js?v=pwa-3";
+import { context, score, scorer } from "./scoring/scoring.js?v=pwa-3";
+import { matches, sortMovies } from "./filters/filters.js?v=pwa-3";
+import { statistics } from "./analysis/statistics.js?v=pwa-3";
+import { pivot } from "./analysis/pivot.js?v=pwa-3";
+import { trackingStatistics } from "./analysis/tracking.js?v=pwa-3";
+import { fold } from "./utils/values.js?v=pwa-3";
 let movies = [],
   ctx = {},
-  results = [],
+  results = [], // { movie, score, parts, corrected, userRating, watchDate }
   summary = {},
   locationsByTitle = null,
   locationsByYearDirector = null;
+
+// Copying a film is costly on the whole catalogue: only rows that leave the engine are.
+const fullRow = ({ movie, ...computed }) => ({ ...movie, ...computed });
+const rowField = (row, name) => (name in row ? row[name] : row.movie[name]);
 
 // Same key as scripts/build-locations-wikidata.py fold().
 const locationKey = (title, year) =>
@@ -190,7 +194,7 @@ export function execute(type, p) {
     return summary;
   }
   if (type === "loadLocations") {
-    locationsByTitle = buildLocationsIndex(p.data);
+    locationsByTitle = buildLocationsIndex(p.text ? JSON.parse(p.text) : p.data);
     for (const movie of movies) {
       if (!movie.locations?.length) {
         movie.locations = matchLocations(movie);
@@ -206,6 +210,7 @@ export function execute(type, p) {
     const ratings = new Map((p.ratings || []).map(([id, value]) => [id, value]));
     const watchDates = new Map((p.watchDates || []).map(([id, value]) => [id, value]));
     const watchedMode = c.filters.watched;
+    const scoreOf = scorer(c.scoring, ctx);
     results = movies
       .filter(
         (m) =>
@@ -219,16 +224,26 @@ export function execute(type, p) {
           matches(m, c.filters) &&
           !(c.sorting.field === "audienceRating" && m.audienceRating === null),
       )
-      .map((m) => ({ ...m, ...score(m, c.scoring, ctx), userRating: ratings.get(m.id) ?? null, watchDate: watchDates.get(m.id) ?? null }));
-    sortMovies(results, c.sorting);
+      .map((movie) => {
+        const { score, parts, corrected } = scoreOf(movie);
+        return {
+          movie,
+          score,
+          parts,
+          corrected,
+          userRating: ratings.get(movie.id) ?? null,
+          watchDate: watchDates.get(movie.id) ?? null,
+        };
+      });
+    sortMovies(results, c.sorting, rowField);
     if (c.top) results = results.slice(0, c.top);
     const pages = Math.max(1, Math.ceil(results.length / c.pageSize)),
       page = Math.min(p.page, pages);
     return {
-      rows: results.slice((page - 1) * c.pageSize, page * c.pageSize),
+      rows: results.slice((page - 1) * c.pageSize, page * c.pageSize).map(fullRow),
       page,
       pages,
-      stats: statistics(results),
+      stats: statistics(results.map((row) => row.movie)),
       total: results.length,
     };
   }
@@ -237,17 +252,17 @@ export function execute(type, p) {
     return movies.filter((movie) => ids.has(movie.id))
       .map(({ id, title, year }) => ({ id, titre: title, annee: year ?? null }));
   }
-  if (type === "pivot") return pivot(results, p.row, p.col, p.metric);
+  if (type === "pivot") return pivot(results.map(fullRow), p.row, p.col, p.metric);
   if (type === "trackingStatistics")
     return trackingStatistics(movies, new Set(p.favorites || []), new Set(p.watched || []), p.ratings || []);
-  if (type === "export") return results.map(({ search, ...m }) => m);
+  if (type === "export") return results.map(fullRow).map(({ search, ...m }) => m);
   if (type === "exportAll") return movies.map(({ search, ...m }) => m);
   if (type === "details")
     return movies
       .filter((m) => p.ids.includes(m.id))
       .map((m) => {
         // Navigate within p.order (e.g. the films of a map place), else within the results.
-        const order = p.order ?? results.map((row) => row.id);
+        const order = p.order ?? results.map((row) => row.movie.id);
         const index = p.navigation ? order.indexOf(m.id) : -1;
         return { ...m, ...score(m, p.scoring, ctx),
           navigation: index < 0 ? null : {

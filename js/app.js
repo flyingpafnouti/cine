@@ -1,29 +1,29 @@
-import { writeFavorites } from "./storage/favorites.js?v=pwa-2";
-import { writeWatched } from "./storage/watched.js?v=pwa-2";
-import { writeRatings } from "./storage/ratings.js?v=pwa-2";
-import { writeWatchDates } from "./storage/watch-dates.js?v=pwa-2";
-import { writeSidebarOpen } from "./storage/ui.js?v=pwa-2";
+import { writeFavorites } from "./storage/favorites.js?v=pwa-3";
+import { writeWatched } from "./storage/watched.js?v=pwa-3";
+import { writeRatings } from "./storage/ratings.js?v=pwa-3";
+import { writeWatchDates } from "./storage/watch-dates.js?v=pwa-3";
+import { writeSidebarOpen } from "./storage/ui.js?v=pwa-3";
 import {
   deleteImportedDataset,
   readHashedDatasets,
   saveImportedDataset,
-} from "./storage/datasets.js?v=pwa-2";
-import { CATALOG_PATH, datasetUrl, parseCatalog, reconcile } from "./data/catalog.js?v=pwa-2";
-import { readGithubToken, sha256 } from "./storage/github.js?v=pwa-2";
-import { replacementSelect, setupGithubSync } from "./ui/github-sync.js?v=pwa-2";
-import { exportLists, parseLists, readListMetadata, saveImportedLists } from "./storage/lists.js?v=pwa-2";
-import { showDatasetInfo } from "./ui/dataset-ui.js?v=pwa-2";
-import { state, defaults } from "./state.js?v=pwa-2";
-import { $, el, fmt, modal, notice } from "./ui/dom.js?v=pwa-2";
-import { setupControls, syncControls, renderGenres } from "./ui/controls.js?v=pwa-2";
-import { renderResults, showDetails, renderPivot, renderTrackingStatistics, renderMusicView, setSoundtrackListener, soundtrackShortcut } from "./ui/results.js?v=pwa-2";
-import { renderMap, invalidateMap, resetMapView, centerOnData } from "./ui/map.js?v=pwa-2";
-import { importDialog, mappingDialog } from "./ui/import.js?v=pwa-2";
-import { setupPresets } from "./ui/presets-ui.js?v=pwa-2";
-import { setupApiSettings } from "./ui/api-settings.js?v=pwa-2";
-import { setupCloudLists } from "./ui/cloud-lists.js?v=pwa-2";
-import { createCloudLists } from "./storage/cloud-lists.js?v=pwa-2";
-import { createCloudKeys } from "./storage/youtube.js?v=pwa-2";
+} from "./storage/datasets.js?v=pwa-3";
+import { CATALOG_PATH, datasetUrl, parseCatalog, reconcile } from "./data/catalog.js?v=pwa-3";
+import { readGithubToken, sha256 } from "./storage/github.js?v=pwa-3";
+import { replacementSelect, setupGithubSync } from "./ui/github-sync.js?v=pwa-3";
+import { exportLists, parseLists, readListMetadata, saveImportedLists } from "./storage/lists.js?v=pwa-3";
+import { showDatasetInfo } from "./ui/dataset-ui.js?v=pwa-3";
+import { state, defaults } from "./state.js?v=pwa-3";
+import { $, el, fmt, modal, notice } from "./ui/dom.js?v=pwa-3";
+import { setupControls, syncControls, renderGenres } from "./ui/controls.js?v=pwa-3";
+import { renderResults, showDetails, renderPivot, renderTrackingStatistics, renderMusicView, setSoundtrackListener, soundtrackShortcut } from "./ui/results.js?v=pwa-3";
+import { loadLeaflet, renderMap, invalidateMap, resetMapView, centerOnData } from "./ui/map.js?v=pwa-3";
+import { importDialog, mappingDialog } from "./ui/import.js?v=pwa-3";
+import { setupPresets } from "./ui/presets-ui.js?v=pwa-3";
+import { setupApiSettings } from "./ui/api-settings.js?v=pwa-3";
+import { setupCloudLists } from "./ui/cloud-lists.js?v=pwa-3";
+import { createCloudLists } from "./storage/cloud-lists.js?v=pwa-3";
+import { createCloudKeys } from "./storage/youtube.js?v=pwa-3";
 import {
   createCloudMusic,
   musicFavorite,
@@ -32,18 +32,18 @@ import {
   sortedMusicFavorites,
   toggledMusicFavorites,
   writeMusicFavorites,
-} from "./storage/music-favorites.js?v=pwa-2";
+} from "./storage/music-favorites.js?v=pwa-3";
 import {
   RANKING_SIZE,
   countedPlays,
   createCloudPlays,
   frozenRanking,
   writeMusicPlays,
-} from "./storage/music-plays.js?v=pwa-2";
-import { csv, download } from "./export/export.js?v=pwa-2";
-import { ratingBandFilters } from "./analysis/tracking.js?v=pwa-2";
-import { formatDate } from "./utils/values.js?v=pwa-2";
-const worker = new Worker(new URL("./worker.js?v=pwa-2", import.meta.url), {
+} from "./storage/music-plays.js?v=pwa-3";
+import { csv, download } from "./export/export.js?v=pwa-3";
+import { ratingBandFilters } from "./analysis/tracking.js?v=pwa-3";
+import { formatDate } from "./utils/values.js?v=pwa-3";
+const worker = new Worker(new URL("./worker.js?v=pwa-3", import.meta.url), {
   type: "module",
 });
 const requests = new Map();
@@ -564,9 +564,8 @@ async function updateMap() {
   const revision = ++mapRevision;
   $("#map-view").classList.add("map-loading");
   try {
-    const movies = await request("export");
+    const [movies] = await Promise.all([request("export"), loadLeaflet()]);
     if (revision !== mapRevision || state.config.view !== "map") return;
-    if (!window.L) throw Error("La carte nécessite une connexion internet.");
     renderMap(movies, detail);
   } catch (e) {
     if (revision === mapRevision) notice(e.message);
@@ -925,19 +924,14 @@ if (sources.length) {
 for (const source of imported.local) await load(source, true);
 
 try {
-  const locationsResponse = await fetch("./data/locations-enriched.json");
-  if (locationsResponse.ok) {
-    const locationsData = await locationsResponse.json();
-    await request("loadLocations", { data: locationsData });
-    await refresh();
-  } else {
-    // Fallback to old format
-    const fallbackResponse = await fetch("./data/locations.json");
-    if (fallbackResponse.ok) {
-      const locationsData = await fallbackResponse.json();
-      await request("loadLocations", { data: locationsData });
-      await refresh();
-    }
+  let response = await fetch("./data/locations-enriched.json");
+  // Fallback to old format
+  if (!response.ok) response = await fetch("./data/locations.json");
+  if (response.ok) {
+    // Parsed by the worker: several megabytes would freeze the page.
+    await request("loadLocations", { text: await response.text() });
+    // Only the map shows locations in the list views; film pages read them on opening.
+    if (state.config.view === "map") scheduleMapUpdate();
   }
 } catch {
   // Locations are optional

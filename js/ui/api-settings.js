@@ -1,5 +1,5 @@
-import { $, el } from "./dom.js?v=pwa-2";
-import { readApiKeys, replaceApiKeys, readActiveApiKeyIndex, selectApiKey } from "../storage/youtube.js?v=pwa-2";
+import { $, el } from "./dom.js?v=pwa-3";
+import { readApiKeys, replaceApiKeys, readActiveApiKeyIndex, selectApiKey } from "../storage/youtube.js?v=pwa-3";
 
 export function setupApiSettings(saved) {
   const inputs = $("#api-key-inputs");

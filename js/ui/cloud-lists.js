@@ -1,7 +1,7 @@
-import { $, el } from "./dom.js?v=pwa-2";
+import { $, el } from "./dom.js?v=pwa-3";
 import {
   authStatus, currentUser, onAuthChange, persistStorage, resetPassword, signIn, signOut, signUp,
-} from "../storage/cloud-lists.js?v=pwa-2";
+} from "../storage/cloud-lists.js?v=pwa-3";
 
 const BADGE_LABELS = {
   connected: "Connecté",

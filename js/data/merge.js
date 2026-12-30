@@ -1,33 +1,35 @@
-import { fold } from "../utils/values.js?v=pwa-2";
+import { fold } from "../utils/values.js?v=pwa-3";
 
 const key = (m) =>
   m.year !== null && m.directors.length
-    ? JSON.stringify([
+    ? [
         fold(m.title).trim(),
         m.year,
-        [...new Set(m.directors.map((v) => fold(v).trim()))].sort(),
-      ])
+        ...new Set(m.directors.map((v) => fold(v).trim()).sort()),
+      ].join("\0")
     : null;
-function indexUnique(movies, keyOf) {
+function indexUnique(keys) {
   const index = new Map();
-  movies.forEach((m, i) => {
-    const k = keyOf(m);
+  keys.forEach((k, i) => {
     if (k !== null) index.set(k, index.has(k) ? -1 : i);
   });
   return index;
 }
 // Only unique, corroborated matches. Never deduplicate by title alone.
 export function mergeMovies(existing, incoming) {
-  const byId = indexUnique(existing, (m) => m.sourceId);
-  const byKey = indexUnique(existing, key);
-  const incomingKeys = indexUnique(incoming, key);
+  const byId = indexUnique(existing.map((m) => m.sourceId));
+  const keys = incoming.map(key);
+  const incomingKeys = indexUnique(keys);
+  // A match requires the same year: a small update skips most of the collection.
+  const years = new Set(incoming.map((m) => m.year));
+  const byKey = indexUnique(existing.map((m) => (years.has(m.year) ? key(m) : null)));
   const merged = [...existing],
     used = new Set();
   let matched = 0;
-  for (const fresh of incoming) {
+  for (const [position, fresh] of incoming.entries()) {
     let i = fresh.sourceId ? byId.get(fresh.sourceId) : undefined;
     if (i === undefined) {
-      const k = key(fresh);
+      const k = keys[position];
       if (k && incomingKeys.get(k) !== -1) i = byKey.get(k);
       if (
         i !== undefined &&

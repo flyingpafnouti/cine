@@ -1,8 +1,11 @@
-export const fold = (v) =>
-  String(v ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+const NON_ASCII = /[^\x00-\x7f]/;
+export const fold = (v) => {
+  const s = String(v ?? "");
+  // Plain ASCII has no accents: skipping the Unicode pass matters on 90,000 films.
+  return (
+    NON_ASCII.test(s) ? s.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : s
+  ).toLowerCase();
+};
 export function number(v, max = Infinity) {
   if (v == null || String(v).trim() === "") return null;
   const n = Number(
@@ -71,7 +74,7 @@ export const mean = (a) =>
   a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 export const median = (a) => {
   if (!a.length) return null;
-  const b = [...a].sort((a, b) => a - b),
+  const b = Float64Array.from(a).sort(),
     i = Math.floor(b.length / 2);
   return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2;
 };

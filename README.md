@@ -654,7 +654,7 @@ publier : il est alors commité dans `data/source/` et ajouté à
 - GitHub Pages redéploie en quelques minutes, puis chaque appareil reçoit le
   dataset à son lancement suivant. La copie locale est alors supprimée.
 - Le jeton reste dans le `localStorage` du navigateur et n’est envoyé qu’à
-  `api.github.com`. Les scripts tiers de la page (Leaflet via unpkg) peuvent
+  `api.github.com`. Les scripts tiers de la page (Leaflet via unpkg, chargé à l’ouverture de la carte) peuvent
   néanmoins le lire : d’où la portée limitée et l’expiration.
 - Limite : 100 Mo par fichier. Chaque mise à jour alourdit l’historique git.
 

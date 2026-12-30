@@ -1,4 +1,4 @@
-import { mean, fold } from "../utils/values.js?v=pwa-2";
+import { mean, fold } from "../utils/values.js?v=pwa-3";
 export const clamp = (n) => Math.max(0, Math.min(1, n));
 export function normalizeWeights(w) {
   const a = Object.fromEntries(
@@ -35,9 +35,19 @@ export function bayesianRating(R, v, C, m) {
   if (R === null) return null;
   return m > 0 ? ((v ?? 0) * R + m * C) / ((v ?? 0) + m) : R;
 }
-export function score(movie, s, ctx) {
-  const w = normalizeWeights(s.weights),
-    corrected = s.bayesian
+export const score = (movie, s, ctx) => scorer(s, ctx)(movie);
+// Prepares what is common to every film once, then scores them one by one.
+export function scorer(s, ctx) {
+  const w = normalizeWeights(s.weights);
+  const wanted = Object.fromEntries(
+    ["country", "director", "actor"].map((k) => [k, s[k] ? fold(s[k]) : ""]),
+  );
+  const includes = (values, text) =>
+    text && values.some((v) => fold(v).includes(text)) ? 1 : 0;
+  return (movie) => scoreMovie(movie, s, ctx, w, wanted, includes);
+}
+function scoreMovie(movie, s, ctx, w, wanted, includes) {
+  const corrected = s.bayesian
       ? bayesianRating(
           movie.audienceRating,
           movie.audienceRatingCount,
@@ -70,14 +80,17 @@ export function score(movie, s, ctx) {
       ? Math.max(...gs)
       : mean(gs)
     : 0;
-  const components = {
-    rating,
-    genre,
-    year,
-    votes:
+  const part = (value, weight) => value * weight * 100;
+  const parts = {
+    rating: part(rating, w.rating),
+    genre: part(genre, w.genre),
+    year: part(year, w.year),
+    votes: part(
       Math.log1p(movie.audienceRatingCount ?? 0) / Math.log1p(ctx.maxVotes),
-    press: (movie.pressRating ?? 0) / 5,
-    duration:
+      w.votes,
+    ),
+    press: part((movie.pressRating ?? 0) / 5, w.press),
+    duration: part(
       movie.duration === null
         ? 0
         : clamp(
@@ -85,20 +98,13 @@ export function score(movie, s, ctx) {
               Math.abs(movie.duration - s.durationTarget) /
                 Math.max(1, s.durationFalloff),
           ),
+      w.duration,
+    ),
+    country: part(includes(movie.countries, wanted.country), w.country),
+    director: part(includes(movie.directors, wanted.director), w.director),
+    actor: part(includes(movie.actors, wanted.actor), w.actor),
   };
-  for (const [k, field] of [
-    ["country", "countries"],
-    ["director", "directors"],
-    ["actor", "actors"],
-  ])
-    components[k] =
-      s[k] && movie[field].some((v) => fold(v).includes(fold(s[k]))) ? 1 : 0;
-  const parts = Object.fromEntries(
-    Object.entries(components).map(([k, v]) => [k, v * (w[k] ?? 0) * 100]),
-  );
-  return {
-    score: Object.values(parts).reduce((a, b) => a + b, 0),
-    parts,
-    corrected,
-  };
+  let total = 0;
+  for (const k in parts) total += parts[k];
+  return { score: total, parts, corrected };
 }

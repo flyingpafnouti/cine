@@ -1,5 +1,5 @@
-import { parseList } from "./allocine-parser.js?v=pwa-2";
-import { number, extractYear, duration, fold } from "../utils/values.js?v=pwa-2";
+import { parseList } from "./allocine-parser.js?v=pwa-3";
+import { number, extractYear, duration, fold } from "../utils/values.js?v=pwa-3";
 export const mapping = {
   title: "movie_title",
   synopsis: "summary",
@@ -66,10 +66,19 @@ const hash = (s) => {
 };
 export function normalize(rows, map = mapping, options = {}) {
   const recent = map.audienceRating === "spec_rating";
-  const list = (value) =>
+  const toList = (value) =>
     recent && typeof value === "string" && !value.trim().startsWith("[")
       ? parseList(value.split(",").map((v) => v.trim()))
       : parseList(value);
+  // Genres, countries and directors repeat a lot: films with the same text share
+  // one array, which must therefore never be modified in place.
+  const lists = new Map();
+  const list = (value) => {
+    if (typeof value !== "string") return toList(value);
+    let parsed = lists.get(value);
+    if (!parsed) lists.set(value, (parsed = toList(value)));
+    return parsed;
+  };
   const ids = new Map();
   let skipped = 0;
   const movies = rows.flatMap((r) => {
@@ -89,14 +98,15 @@ export function normalize(rows, map = mapping, options = {}) {
         hash(title + "|" + (releaseDate ?? get("year") ?? ""));
     const collision = ids.get(base) || 0;
     ids.set(base, collision + 1);
+    const sources = parseList(get("sources"));
     const vod = fold(get("vodAvailable")).trim();
     const movie = {
       id: base + (collision ? "-" + collision : ""),
       title,
       sourceId,
       synopsis: String(get("synopsis") ?? "").trim() || null,
-      sources: parseList(get("sources")).length
-        ? parseList(get("sources"))
+      sources: sources.length
+        ? sources
         : options.source
           ? [options.source]
           : [],
@@ -117,7 +127,7 @@ export function normalize(rows, map = mapping, options = {}) {
       pressRatingCount: number(get("pressRatingCount")),
       genres: list(get("genres")),
       directors: list(get("directors")),
-      actors: list(get("actors")),
+      actors: toList(get("actors")),
       countries: list(get("countries")),
       locations: [],
       vodAvailable: ["true", "1", "oui", "yes", "disponible"].includes(vod)

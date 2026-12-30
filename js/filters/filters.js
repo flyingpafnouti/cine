@@ -1,5 +1,5 @@
-import { fold, sortDate, monthsSince } from "../utils/values.js?v=pwa-2";
-import { dimension } from "../analysis/pivot.js?v=pwa-2";
+import { fold, sortDate, monthsSince } from "../utils/values.js?v=pwa-3";
+import { dimension } from "../analysis/pivot.js?v=pwa-3";
 function matchesSynopsisTerms(value, query) {
   const normalize = (text) => fold(text).replace(/[‘’]/g, "'");
   const terms = [];
@@ -38,19 +38,20 @@ function matchesSynopsis(value, query) {
     group.every((clause) => matchesSynopsisTerms(value, clause)),
   );
 }
+const BOUNDS = [
+  ["yearMin", "year", 1],
+  ["yearMax", "year", -1],
+  ["ratingMin", "audienceRating", 1],
+  ["ratingMax", "audienceRating", -1],
+  ["votesMin", "audienceRatingCount", 1],
+  ["durationMin", "duration", 1],
+  ["durationMax", "duration", -1],
+  ["pressMin", "pressRating", 1],
+];
 export function matches(m, f) {
   if (f.query && !m.search.includes(fold(f.query).trim())) return false;
   if (f.synopsis && !matchesSynopsis(m.synopsis, f.synopsis)) return false;
-  for (const [key, field, mode] of [
-    ["yearMin", "year", 1],
-    ["yearMax", "year", -1],
-    ["ratingMin", "audienceRating", 1],
-    ["ratingMax", "audienceRating", -1],
-    ["votesMin", "audienceRatingCount", 1],
-    ["durationMin", "duration", 1],
-    ["durationMax", "duration", -1],
-    ["pressMin", "pressRating", 1],
-  ]) {
+  for (const [key, field, mode] of BOUNDS) {
     if (
       f[key] !== null &&
       f[key] !== "" &&
@@ -102,26 +103,29 @@ export function matches(m, f) {
     dimension(m, p.dimension).includes(p.value),
   );
 }
-export function sortMovies(movies, { field, direction }) {
+const byText = new Intl.Collator("fr").compare;
+const byId = new Intl.Collator().compare;
+// `get` reads a field of a row, for rows that wrap a film.
+export function sortMovies(movies, { field, direction }, get = (row, name) => row[name]) {
   const sign = direction === "asc" ? 1 : -1;
-  return movies.sort((a, b) => {
-    const x =
-      field === "year"
-        ? sortDate(a.frenchReleaseDate ?? a.releaseDate) ?? a.year
-        : a[field];
-    const y =
-      field === "year"
-        ? sortDate(b.frenchReleaseDate ?? b.releaseDate) ?? b.year
-        : b[field];
-    if (x === null || x === undefined)
-      return y === null || y === undefined ? a.id.localeCompare(b.id) : 1;
-    if (y === null || y === undefined) return -1;
+  const sortKey = (row) =>
+    (field === "year"
+      ? sortDate(get(row, "frenchReleaseDate") ?? get(row, "releaseDate")) ?? get(row, "year")
+      : get(row, field)) ?? null;
+  // Keys are read once per film, not at each of the million comparisons.
+  const keyed = movies.map((row) => ({ row, key: sortKey(row), id: get(row, "id") }));
+  keyed.sort((a, b) => {
+    const x = a.key,
+      y = b.key;
+    if (x === null) return y === null ? byId(a.id, b.id) : 1;
+    if (y === null) return -1;
     return (
-      sign *
-        (typeof x === "number"
-          ? x - y
-          : String(x).localeCompare(String(y), "fr")) ||
-      a.id.localeCompare(b.id)
+      sign * (typeof x === "number" ? x - y : byText(String(x), String(y))) ||
+      byId(a.id, b.id)
     );
   });
+  keyed.forEach(({ row }, i) => {
+    movies[i] = row;
+  });
+  return movies;
 }

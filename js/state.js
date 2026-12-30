@@ -1,10 +1,10 @@
-import { readFavorites } from "./storage/favorites.js?v=pwa-2";
-import { readWatched } from "./storage/watched.js?v=pwa-2";
-import { readRatings } from "./storage/ratings.js?v=pwa-2";
-import { readWatchDates } from "./storage/watch-dates.js?v=pwa-2";
-import { readSidebarOpen } from "./storage/ui.js?v=pwa-2";
-import { readMusicFavorites } from "./storage/music-favorites.js?v=pwa-2";
-import { readMusicPlays } from "./storage/music-plays.js?v=pwa-2";
+import { readFavorites } from "./storage/favorites.js?v=pwa-3";
+import { readWatched } from "./storage/watched.js?v=pwa-3";
+import { readRatings } from "./storage/ratings.js?v=pwa-3";
+import { readWatchDates } from "./storage/watch-dates.js?v=pwa-3";
+import { readSidebarOpen } from "./storage/ui.js?v=pwa-3";
+import { readMusicFavorites } from "./storage/music-favorites.js?v=pwa-3";
+import { readMusicPlays } from "./storage/music-plays.js?v=pwa-3";
 export const defaults = () => ({
   filters: {
     query: "",

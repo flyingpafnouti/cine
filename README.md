@@ -664,8 +664,15 @@ Sur Chrome Android, ouvrir le site puis **⋮ → Installer l’application**. L
 manifeste est `manifest.webmanifest`, les icônes sont générées par
 `scripts/generate-icons.py` (Pillow) et le service worker est `sw.js`.
 
-- L’interface passe d’abord par le réseau et retombe sur le cache hors ligne.
-- Le catalogue `data/datasets.json` est revalidé à chaque lancement. Un dataset
+- L’interface démarre depuis sa copie locale, sans attendre le réseau. Une nouvelle
+  version est téléchargée en arrière-plan et s’applique au lancement suivant.
+- **Avant chaque publication de code : `npm run release`**, qui inscrit l’empreinte
+  des fichiers dans `sw.js`. Sans cela, les appareils gardent l’ancienne version ;
+  `tests/pwa.test.js` échoue si l’empreinte n’est pas à jour.
+- Sur `http://localhost:8000`, le réseau reste prioritaire pour voir ses
+  modifications tout de suite. `http://127.0.0.1:8000` se comporte comme le site publié.
+- Le catalogue `data/datasets.json` est revalidé à chaque lancement ; après 3 s sans
+  réponse, la copie locale est utilisée. Un dataset
   publié arrive donc au lancement suivant le redéploiement.
 - Les datasets, identifiés par leur hash, viennent du cache. Pour
   `locations-enriched.json`, une requête HEAD compare l’ETag, et un fichier

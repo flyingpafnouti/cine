@@ -1,4 +1,4 @@
-import { parseCSV } from "./csv-parser.js?v=pwa-3";
+import { parseCSV } from "./csv-parser.js?v=pwa-4";
 export function parseSource(text, name) {
   if (text.includes("\uFFFD"))
     throw Error(

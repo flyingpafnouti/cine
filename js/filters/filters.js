@@ -1,5 +1,5 @@
-import { fold, sortDate, monthsSince } from "../utils/values.js?v=pwa-3";
-import { dimension } from "../analysis/pivot.js?v=pwa-3";
+import { fold, sortDate, monthsSince } from "../utils/values.js?v=pwa-4";
+import { dimension } from "../analysis/pivot.js?v=pwa-4";
 function matchesSynopsisTerms(value, query) {
   const normalize = (text) => fold(text).replace(/[‘’]/g, "'");
   const terms = [];

@@ -1,4 +1,4 @@
-import { el, fmt, modal } from "./dom.js?v=pwa-3";
+import { el, fmt, modal } from "./dom.js?v=pwa-4";
 export function showDatasetInfo(s, datasetName) {
   if (!s) return;
   modal(

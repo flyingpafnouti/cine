@@ -1,7 +1,11 @@
-// Offline support for the installed app. Assets are cached by path, without the
-// `?v=` query, so each release replaces the previous entries instead of piling up.
-const CACHE = "cinescope-v1";
+// The installed app starts from its local copy, without waiting for the network.
+// SHELL_VERSION is the hash of all SHELL_FILES (npm run release): a new value makes
+// devices download the whole set in the background, for the next launch.
+const SHELL_VERSION = "04fe0d6940daf3988e83a9d1b055c984d5315f2ae22b154ec0b04e1a71119d31";
+const SHELL_CACHE = "cinescope-shell-" + SHELL_VERSION;
+const CACHE = "cinescope-v1"; // Catalog, datasets and locations.
 const CATALOG = "data/datasets.json";
+const CATALOG_TIMEOUT = 3000;
 const SHELL_FILES = [
   "./",
   "manifest.webmanifest",
@@ -10,7 +14,6 @@ const SHELL_FILES = [
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
   "css/styles.css",
-  CATALOG,
   "js/analysis/pivot.js",
   "js/analysis/statistics.js",
   "js/analysis/tracking.js",
@@ -56,11 +59,12 @@ const SHELL_FILES = [
 
 const absolute = (path) => new URL(path, self.registration.scope).href;
 
-function cacheKey(request) {
-  if (request.mode === "navigate") return absolute("./");
+// Assets are cached by path, without the `?v=` query. Null: not an application file.
+function shellKey(request) {
   const url = new URL(request.url);
-  // A dataset's `?v=` is its content hash: a new one means new data.
-  return isData(url) ? url.href : url.origin + url.pathname;
+  const path = url.origin + url.pathname;
+  if (path === absolute("./") || path === absolute("index.html")) return absolute("./");
+  return SHELL_FILES.some((file) => absolute(file) === path) ? path : null;
 }
 
 function isData(url) {
@@ -73,18 +77,55 @@ async function storeData(cache, key, response) {
   await cache.put(key, response);
 }
 
-async function networkFirst(request) {
-  const cache = await caches.open(CACHE);
-  const key = cacheKey(request);
+async function installShell() {
+  const files = await Promise.all(
+    SHELL_FILES.map(async (file) => {
+      const response = await fetch(absolute(file), { cache: "reload" });
+      if (!response.ok) throw Error(file);
+      return { file, response, bytes: new Uint8Array(await response.clone().arrayBuffer()) };
+    }),
+  );
+  // During a deployment the server may mix two releases: such a set is refused,
+  // and the browser tries again at a later launch.
+  const all = new Uint8Array(files.reduce((size, { bytes }) => size + bytes.length, 0));
+  let offset = 0;
+  for (const { bytes } of files) {
+    all.set(bytes, offset);
+    offset += bytes.length;
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", all));
+  const version = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (version !== SHELL_VERSION) throw Error("Incomplete release");
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.all(files.map(({ file, response }) => cache.put(absolute(file), response)));
+}
+
+async function shellFirst(request, key) {
+  const cached = await (await caches.open(SHELL_CACHE)).match(key);
+  // During development (README: http://localhost:8000), edited files apply at once.
+  if (self.location.hostname !== "localhost") return cached ?? fetch(request);
   try {
-    const response = await fetch(request);
-    if (response.ok) await cache.put(key, response.clone());
-    return response;
+    return await fetch(request);
   } catch (error) {
-    const cached = await cache.match(key);
     if (cached) return cached;
     throw error;
   }
+}
+
+// The network comes first so that a published dataset shows at the next launch, but
+// a slow connection must not hold back an app that already has everything.
+async function freshCatalog(event) {
+  const cache = await caches.open(CACHE);
+  const key = absolute(CATALOG);
+  const cached = await cache.match(key);
+  const download = fetch(event.request).then(async (response) => {
+    if (response.ok) await cache.put(key, response.clone());
+    return response;
+  });
+  if (!cached) return download;
+  event.waitUntil(download.catch(() => {}));
+  const timeout = new Promise((resolve) => setTimeout(resolve, CATALOG_TIMEOUT, cached));
+  return Promise.race([download.catch(() => cached), timeout]);
 }
 
 // HEAD keeps the check cheap: the CSV files are only downloaded again if they changed.
@@ -102,7 +143,7 @@ async function refreshData(cache, key, cached) {
 
 async function cacheFirstData(event) {
   const cache = await caches.open(CACHE);
-  const key = cacheKey(event.request);
+  const key = event.request.url;
   const cached = await cache.match(key);
   if (cached) {
     if (!new URL(key).search) event.waitUntil(refreshData(cache, key, cached));
@@ -124,25 +165,31 @@ async function storeMissingData(urls) {
   }
 }
 
+async function installCatalog() {
+  const cache = await caches.open(CACHE);
+  if (!(await cache.match(absolute(CATALOG)))) await cache.add(absolute(CATALOG));
+}
+
+// Releases before the shell cache kept the application files next to the data.
+async function removeOldFiles() {
+  for (const name of await caches.keys())
+    if (name !== CACHE && name !== SHELL_CACHE) await caches.delete(name);
+  const cache = await caches.open(CACHE);
+  for (const request of await cache.keys())
+    if (!request.url.startsWith(absolute("data/"))) await cache.delete(request);
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(SHELL_FILES.map(absolute)))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(Promise.all([installShell(), installCatalog()]));
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((names) => Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(removeOldFiles().then(() => self.clients.claim()));
 });
 
 self.addEventListener("message", (event) => {
+  // Sent once the page has loaded all its files, so that a launch never mixes releases.
+  if (event.data?.type === "activate") self.skipWaiting();
   if (event.data?.type === "cache-data") event.waitUntil(storeMissingData(event.data.urls).catch(() => {}));
 });
 
@@ -150,5 +197,8 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  event.respondWith(isData(url) ? cacheFirstData(event) : networkFirst(request));
+  if (isData(url)) return event.respondWith(cacheFirstData(event));
+  if (url.origin + url.pathname === absolute(CATALOG)) return event.respondWith(freshCatalog(event));
+  const key = shellKey(request);
+  if (key) event.respondWith(shellFirst(request, key));
 });

@@ -1,5 +1,5 @@
-import { parseList } from "./allocine-parser.js?v=pwa-3";
-import { number, extractYear, duration, fold } from "../utils/values.js?v=pwa-3";
+import { parseList } from "./allocine-parser.js?v=pwa-4";
+import { number, extractYear, duration, fold } from "../utils/values.js?v=pwa-4";
 export const mapping = {
   title: "movie_title",
   synopsis: "summary",

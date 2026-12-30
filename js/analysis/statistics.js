@@ -1,4 +1,4 @@
-import { mean, median } from "../utils/values.js?v=pwa-3";
+import { mean, median } from "../utils/values.js?v=pwa-4";
 const top = (movies, fn) => {
   const counts = new Map();
   for (const m of movies)

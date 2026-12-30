@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 
+import { shellVersion } from "../scripts/update-shell-version.js";
+
 const manifest = JSON.parse(readFileSync("manifest.webmanifest", "utf8"));
 const worker = readFileSync("sw.js", "utf8");
 const listed = (name) =>
@@ -22,5 +24,9 @@ test("service worker precaches every module and only existing files", () => {
     .filter((file) => file.endsWith(".js"))
     .map((file) => "js/" + file);
   assert.deepEqual(modules.filter((file) => !shell.includes(file)), []);
-  for (const file of shell.filter((entry) => entry !== "CATALOG")) assert.ok(existsSync(file), file);
+  for (const file of shell) assert.ok(existsSync(file), file);
+});
+
+test("service worker version matches the application files (npm run release)", () => {
+  assert.equal(worker.match(/const SHELL_VERSION = "([^"]*)"/)[1], shellVersion(worker));
 });

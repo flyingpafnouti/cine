@@ -1,6 +1,6 @@
-import { $, el, labels, fmt } from "./dom.js?v=pwa-4";
-import { normalizeWeights } from "../scoring/scoring.js?v=pwa-4";
-import { fold } from "../utils/values.js?v=pwa-4";
+import { $, el, labels, fmt } from "./dom.js?v=pwa-5";
+import { normalizeWeights } from "../scoring/scoring.js?v=pwa-5";
+import { fold } from "../utils/values.js?v=pwa-5";
 let refreshResults = () => {};
 export function setupControls(state, update) {
   refreshResults = update;

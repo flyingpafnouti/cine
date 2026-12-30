@@ -671,6 +671,9 @@ manifeste est `manifest.webmanifest`, les icônes sont générées par
   `tests/pwa.test.js` échoue si l’empreinte n’est pas à jour.
 - Sur `http://localhost:8000`, le réseau reste prioritaire pour voir ses
   modifications tout de suite. `http://127.0.0.1:8000` se comporte comme le site publié.
+- La première page de la liste est conservée dans le `localStorage` et s’affiche dès
+  l’ouverture. Les recherches, filtres et clics faits avant la fin du chargement
+  sont exécutés dès que le catalogue est prêt.
 - Le catalogue `data/datasets.json` est revalidé à chaque lancement ; après 3 s sans
   réponse, la copie locale est utilisée. Un dataset
   publié arrive donc au lancement suivant le redéploiement.

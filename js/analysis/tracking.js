@@ -1,4 +1,4 @@
-import { mean, median } from "../utils/values.js?v=pwa-4";
+import { mean, median } from "../utils/values.js?v=pwa-5";
 
 const values = (movies, key) => movies.map((movie) => movie[key]).filter((value) => value !== null);
 

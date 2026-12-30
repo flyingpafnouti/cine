@@ -92,7 +92,7 @@ test("concurrent syncs refresh the token once and sign-out stays local", async (
   await page.goto("/");
   await expect.poll(async () => (await readSession(page))?.refresh_token).toBe("new-refresh-1");
   await page.evaluate(async () => {
-    const cloud = await import("./js/storage/cloud-lists.js?v=pwa-4");
+    const cloud = await import("./js/storage/cloud-lists.js?v=pwa-5");
     localStorage.setItem("cine-scope-supabase-session-v1", JSON.stringify({
       ...JSON.parse(localStorage.getItem("cine-scope-supabase-session-v1")), expires_at: 0,
     }));

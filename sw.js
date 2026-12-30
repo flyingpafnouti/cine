@@ -1,7 +1,7 @@
 // The installed app starts from its local copy, without waiting for the network.
 // SHELL_VERSION is the hash of all SHELL_FILES (npm run release): a new value makes
 // devices download the whole set in the background, for the next launch.
-const SHELL_VERSION = "04fe0d6940daf3988e83a9d1b055c984d5315f2ae22b154ec0b04e1a71119d31";
+const SHELL_VERSION = "15697fb5641fb6a8b9413f08d3c74578cb4d37221826808a400831e5fb99e299";
 const SHELL_CACHE = "cinescope-shell-" + SHELL_VERSION;
 const CACHE = "cinescope-v1"; // Catalog, datasets and locations.
 const CATALOG = "data/datasets.json";
@@ -32,6 +32,7 @@ const SHELL_FILES = [
   "js/storage/cloud-lists.js",
   "js/storage/datasets.js",
   "js/storage/favorites.js",
+  "js/storage/first-page.js",
   "js/storage/github.js",
   "js/storage/lists.js",
   "js/storage/music-favorites.js",

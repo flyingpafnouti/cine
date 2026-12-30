@@ -1,4 +1,4 @@
-import { api, currentUser, validSession } from "./cloud-lists.js?v=pwa-4";
+import { api, currentUser, validSession } from "./cloud-lists.js?v=pwa-5";
 
 const KEY = "cine-scope-youtube-key-v1";
 const CACHE = "cine-scope-youtube-cache-v1";

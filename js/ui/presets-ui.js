@@ -1,7 +1,7 @@
-import { $, el, modal, notice } from "./dom.js?v=pwa-4";
-import { readPresets, writePresets } from "../storage/presets.js?v=pwa-4";
-import { defaults } from "../state.js?v=pwa-4";
-import { syncControls } from "./controls.js?v=pwa-4";
+import { $, el, modal, notice } from "./dom.js?v=pwa-5";
+import { readPresets, writePresets } from "../storage/presets.js?v=pwa-5";
+import { defaults } from "../state.js?v=pwa-5";
+import { syncControls } from "./controls.js?v=pwa-5";
 export function setupPresets(state, refresh) {
   let loadedId = "";
   function updateButton() {

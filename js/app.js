@@ -1,29 +1,30 @@
-import { writeFavorites } from "./storage/favorites.js?v=pwa-4";
-import { writeWatched } from "./storage/watched.js?v=pwa-4";
-import { writeRatings } from "./storage/ratings.js?v=pwa-4";
-import { writeWatchDates } from "./storage/watch-dates.js?v=pwa-4";
-import { writeSidebarOpen } from "./storage/ui.js?v=pwa-4";
+import { writeFavorites } from "./storage/favorites.js?v=pwa-5";
+import { writeWatched } from "./storage/watched.js?v=pwa-5";
+import { writeRatings } from "./storage/ratings.js?v=pwa-5";
+import { writeWatchDates } from "./storage/watch-dates.js?v=pwa-5";
+import { clearFirstPage, firstPage, readFirstPage, withPersonalData, writeFirstPage } from "./storage/first-page.js?v=pwa-5";
+import { writeSidebarOpen } from "./storage/ui.js?v=pwa-5";
 import {
   deleteImportedDataset,
   readHashedDatasets,
   saveImportedDataset,
-} from "./storage/datasets.js?v=pwa-4";
-import { CATALOG_PATH, datasetUrl, parseCatalog, reconcile } from "./data/catalog.js?v=pwa-4";
-import { readGithubToken, sha256 } from "./storage/github.js?v=pwa-4";
-import { replacementSelect, setupGithubSync } from "./ui/github-sync.js?v=pwa-4";
-import { exportLists, parseLists, readListMetadata, saveImportedLists } from "./storage/lists.js?v=pwa-4";
-import { showDatasetInfo } from "./ui/dataset-ui.js?v=pwa-4";
-import { state, defaults } from "./state.js?v=pwa-4";
-import { $, el, fmt, modal, notice } from "./ui/dom.js?v=pwa-4";
-import { setupControls, syncControls, renderGenres } from "./ui/controls.js?v=pwa-4";
-import { renderResults, showDetails, renderPivot, renderTrackingStatistics, renderMusicView, setSoundtrackListener, soundtrackShortcut } from "./ui/results.js?v=pwa-4";
-import { loadLeaflet, renderMap, invalidateMap, resetMapView, centerOnData } from "./ui/map.js?v=pwa-4";
-import { importDialog, mappingDialog } from "./ui/import.js?v=pwa-4";
-import { setupPresets } from "./ui/presets-ui.js?v=pwa-4";
-import { setupApiSettings } from "./ui/api-settings.js?v=pwa-4";
-import { setupCloudLists } from "./ui/cloud-lists.js?v=pwa-4";
-import { createCloudLists } from "./storage/cloud-lists.js?v=pwa-4";
-import { createCloudKeys } from "./storage/youtube.js?v=pwa-4";
+} from "./storage/datasets.js?v=pwa-5";
+import { CATALOG_PATH, datasetUrl, parseCatalog, reconcile } from "./data/catalog.js?v=pwa-5";
+import { readGithubToken, sha256 } from "./storage/github.js?v=pwa-5";
+import { replacementSelect, setupGithubSync } from "./ui/github-sync.js?v=pwa-5";
+import { exportLists, parseLists, readListMetadata, saveImportedLists } from "./storage/lists.js?v=pwa-5";
+import { showDatasetInfo } from "./ui/dataset-ui.js?v=pwa-5";
+import { state, defaults } from "./state.js?v=pwa-5";
+import { $, el, fmt, modal, notice } from "./ui/dom.js?v=pwa-5";
+import { setupControls, syncControls, renderGenres } from "./ui/controls.js?v=pwa-5";
+import { renderResults, showDetails, renderPivot, renderTrackingStatistics, renderMusicView, setSoundtrackListener, soundtrackShortcut } from "./ui/results.js?v=pwa-5";
+import { loadLeaflet, renderMap, invalidateMap, resetMapView, centerOnData } from "./ui/map.js?v=pwa-5";
+import { importDialog, mappingDialog } from "./ui/import.js?v=pwa-5";
+import { setupPresets } from "./ui/presets-ui.js?v=pwa-5";
+import { setupApiSettings } from "./ui/api-settings.js?v=pwa-5";
+import { setupCloudLists } from "./ui/cloud-lists.js?v=pwa-5";
+import { createCloudLists } from "./storage/cloud-lists.js?v=pwa-5";
+import { createCloudKeys } from "./storage/youtube.js?v=pwa-5";
 import {
   createCloudMusic,
   musicFavorite,
@@ -32,18 +33,18 @@ import {
   sortedMusicFavorites,
   toggledMusicFavorites,
   writeMusicFavorites,
-} from "./storage/music-favorites.js?v=pwa-4";
+} from "./storage/music-favorites.js?v=pwa-5";
 import {
   RANKING_SIZE,
   countedPlays,
   createCloudPlays,
   frozenRanking,
   writeMusicPlays,
-} from "./storage/music-plays.js?v=pwa-4";
-import { csv, download } from "./export/export.js?v=pwa-4";
-import { ratingBandFilters } from "./analysis/tracking.js?v=pwa-4";
-import { formatDate } from "./utils/values.js?v=pwa-4";
-const worker = new Worker(new URL("./worker.js?v=pwa-4", import.meta.url), {
+} from "./storage/music-plays.js?v=pwa-5";
+import { csv, download } from "./export/export.js?v=pwa-5";
+import { ratingBandFilters } from "./analysis/tracking.js?v=pwa-5";
+import { formatDate } from "./utils/values.js?v=pwa-5";
+const worker = new Worker(new URL("./worker.js?v=pwa-5", import.meta.url), {
   type: "module",
 });
 const requests = new Map();
@@ -51,6 +52,14 @@ let sequence = 0,
   revision = 0,
   timer,
   datasetName = "";
+// Until the startup datasets are loaded, `preview` holds the list saved at the last
+// visit, and what the user asks for waits for `catalogReady`.
+let starting = true,
+  preview = null,
+  startupFinished;
+const catalogReady = new Promise((resolve) => (startupFinished = resolve));
+const LOADING = ["load", "loadCollection", "merge"];
+const PREPARING = "Préparation du catalogue, un instant…";
 worker.onmessage = ({ data }) => {
   const p = requests.get(data.id);
   if (!p) return;
@@ -65,7 +74,8 @@ worker.onerror = () => {
     p.reject(Error("Erreur du moteur de calcul."));
   requests.clear();
 };
-function request(type, payload = {}) {
+async function request(type, payload = {}) {
+  if (starting && !LOADING.includes(type)) await catalogReady;
   return new Promise((resolve, reject) => {
     const id = ++sequence;
     requests.set(id, { resolve, reject });
@@ -78,9 +88,42 @@ function schedule() {
   clearTimeout(timer);
   timer = setTimeout(refresh, 180);
 }
+const isFirstPage = () =>
+  state.page === 1 && !state.favoritesOnly && !state.watchedOnly &&
+  JSON.stringify(state.config) === JSON.stringify(defaults());
+function renderList(data) {
+  renderResults(data, state, {
+    detail,
+    favorite: toggleFavorite,
+    watch: toggleWatched,
+    sort: (field) => {
+      const s = state.config.sorting;
+      state.config.sorting = {
+        field,
+        direction:
+          s.field === field && s.direction === "desc" ? "asc" : "desc",
+      };
+      syncControls(state);
+      schedule();
+    },
+  });
+}
+const renderPreview = () =>
+  renderList(withPersonalData(preview.data, state.ratings, state.watchDates));
+function showStatus() {
+  $("#dataset-status").textContent =
+    fmt(state.summary.count) + " films · " + (formatDate(state.summary.maxReleaseDate) || datasetName);
+}
 async function refresh() {
   if (!state.summary) return;
   const rev = ++revision;
+  if (starting && preview) {
+    if (isFirstPage()) renderPreview();
+    else notice(PREPARING);
+  }
+  // Settings may still change while the catalogue is being prepared.
+  if (starting) await catalogReady;
+  if (rev !== revision) return;
   try {
     const data = await request("query", {
       config: state.config,
@@ -94,21 +137,13 @@ async function refresh() {
     });
     if (rev !== revision) return;
     state.page = data.page;
-    renderResults(data, state, {
-      detail,
-      favorite: toggleFavorite,
-      watch: toggleWatched,
-      sort: (field) => {
-        const s = state.config.sorting;
-        state.config.sorting = {
-          field,
-          direction:
-            s.field === field && s.direction === "desc" ? "asc" : "desc",
-        };
-        syncControls(state);
-        schedule();
-      },
-    });
+    if (isFirstPage()) {
+      const saved = { data: firstPage(data), summary: state.summary, datasetName };
+      // An identical list stays in place, with its focus and scroll position.
+      if (!preview || JSON.stringify(preview.data) !== JSON.stringify(saved.data)) renderList(data);
+      if (state.summary.count) writeFirstPage(saved);
+    } else renderList(data);
+    preview = null;
     activeFilters();
     if (state.config.view === "analysis") await updatePivot();
     if (state.config.view === "map") scheduleMapUpdate();
@@ -178,7 +213,12 @@ const cloudSync = {
 let catalog = [];
 const githubSync = setupGithubSync(() => catalog);
 async function load(source, merge = false, persist = false, publish = false) {
-  notice("Lecture et normalisation du fichier…");
+  // A file imported by the user is added to the startup datasets, never before them.
+  if (starting && persist) {
+    notice(PREPARING);
+    await catalogReady;
+  }
+  if (!preview) notice("Lecture et normalisation du fichier…");
   try {
     const result = await request(
       source.sources ? "loadCollection" : merge ? "merge" : "load",
@@ -200,18 +240,24 @@ async function load(source, merge = false, persist = false, publish = false) {
         persistenceFailed = true;
       }
     }
+    const sameGenres = starting && preview &&
+      JSON.stringify([result.genres, result.countries]) ===
+        JSON.stringify([state.summary.genres, state.summary.countries]);
     state.summary = result;
-    state.config = defaults();
-    state.page = 1;
+    // At launch, a search typed before the end of the loading is kept.
+    if (!starting) {
+      state.config = defaults();
+      state.page = 1;
+    }
     datasetName = merge && datasetName
       ? datasetName + " + " + source.name
       : source.name;
-    renderGenres(state);
-    syncControls(state);
-    const latestDate = formatDate(result.maxReleaseDate);
-    $("#dataset-status").textContent =
-      fmt(result.count) + " films · " + (latestDate || datasetName);
-    $("#modal").close();
+    if (!sameGenres) {
+      renderGenres(state);
+      syncControls(state);
+    }
+    showStatus();
+    if (!starting) $("#modal").close();
     notice(
       persistenceFailed
         ? "Dataset fusionné, mais sa conservation après rechargement a échoué."
@@ -219,7 +265,7 @@ async function load(source, merge = false, persist = false, publish = false) {
         ? fmt(result.skipped) + " lignes sans titre ignorées."
         : "",
     );
-    await refresh();
+    if (!starting) await refresh();
     if (publish && savedId !== undefined) {
       $("#github-sync").open = true;
       await githubSync.publish(savedId, source.replaces);
@@ -876,6 +922,21 @@ $("#export-json").onclick = () => exportResults("json");
 $("#copy").onclick = () => exportResults("copy");
 $("#download-dataset").onclick = downloadDataset;
 setupPresets(state, refresh);
+preview = readFirstPage();
+if (preview) {
+  try {
+    state.summary = preview.summary;
+    datasetName = preview.datasetName;
+    renderPreview();
+    renderGenres(state);
+    syncControls(state);
+    showStatus();
+  } catch {
+    preview = null;
+    state.summary = null;
+    clearFirstPage();
+  }
+}
 navigator.serviceWorker?.register("./sw.js").catch(() => {
   // The app works the same without offline support.
 });
@@ -919,9 +980,20 @@ if (sources.length) {
   notice(
     "Datasets locaux absents. Placez les CSV dans data/source/ ou utilisez « Importer un dataset ».",
   );
-  $("#dataset-status").textContent = "Aucun dataset chargé";
 }
 for (const source of imported.local) await load(source, true);
+if (preview && state.summary === preview.summary) {
+  // Nothing could be loaded: the saved list would have no film page behind it.
+  preview = null;
+  state.summary = null;
+  clearFirstPage();
+  $("#table-view").replaceChildren();
+}
+if (!state.summary) $("#dataset-status").textContent = "Aucun dataset chargé";
+starting = false;
+startupFinished();
+if ($("#notice").textContent === PREPARING) notice("");
+await refresh();
 
 try {
   let response = await fetch("./data/locations-enriched.json");

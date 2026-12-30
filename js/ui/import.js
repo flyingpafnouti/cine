@@ -1,5 +1,5 @@
-import { el, modal, notice, $ } from "./dom.js?v=pwa-4";
-import { mapping } from "../data/normalizer.js?v=pwa-4";
+import { el, modal, notice, $ } from "./dom.js?v=pwa-5";
+import { mapping } from "../data/normalizer.js?v=pwa-5";
 export function importDialog(onLoad, { canPublish = false, replacement = null } = {}) {
   const publish = el("input", { type: "checkbox", checked: canPublish });
   const file = el("input", {

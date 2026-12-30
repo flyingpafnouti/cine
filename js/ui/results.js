@@ -1,15 +1,15 @@
-import { el, $, fmt, modal, labels } from "./dom.js?v=pwa-4";
-import { formatDate } from "../utils/values.js?v=pwa-4";
+import { el, $, fmt, modal, labels } from "./dom.js?v=pwa-5";
+import { formatDate } from "../utils/values.js?v=pwa-5";
 import {
   readApiKeys,
   findTrailer,
-} from "../storage/youtube.js?v=pwa-4";
+} from "../storage/youtube.js?v=pwa-5";
 import {
   findSoundtrack,
   getCachedSoundtrack,
   previewUrl,
-} from "../storage/soundtrack.js?v=pwa-4";
-import { musicFavoriteFrom } from "../storage/music-favorites.js?v=pwa-4";
+} from "../storage/soundtrack.js?v=pwa-5";
+import { musicFavoriteFrom } from "../storage/music-favorites.js?v=pwa-5";
 const tags = (m) => m.genres.map((g) => el("span", { class: "tag" }, g));
 function searchLink(query) {
   return el(
